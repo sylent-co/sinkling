@@ -69,20 +69,53 @@ function dense(inp, w, b, I, O, relu) {
 
 class GlyphModel {
   constructor(meta, T) { this.meta = meta; this.T = T; this.classes = meta.classes; }
-  logits(img) { // img: Float32Array(40*32)
-    const T = this.T, N = this.classes.length;
+  // 128-number description of a letter's shape (the network's last hidden layer)
+  embed(img) {
+    const T = this.T;
     let x = conv3(img, 40, 32, 1, T['c1.w'], T['c1.b'], 16); x = pool2(x, 40, 32, 16);
     x = conv3(x, 20, 16, 16, T['c2.w'], T['c2.b'], 32);
     x = conv3(x, 20, 16, 32, T['c3.w'], T['c3.b'], 32); x = pool2(x, 20, 16, 32);
     x = conv3(x, 10, 8, 32, T['c4.w'], T['c4.b'], 64); x = pool2(x, 10, 8, 64);
-    x = dense(x, T['d1.w'], T['d1.b'], 1280, 128, true);
-    return dense(x, T['d2.w'], T['d2.b'], 128, N, false);
+    return dense(x, T['d1.w'], T['d1.b'], 1280, 128, true);
   }
-  probs(img) {
-    const l = this.logits(img); let m = -Infinity; for (const v of l) m = Math.max(m, v);
-    let s = 0; const p = new Float32Array(l.length);
-    for (let i = 0; i < l.length; i++) { p[i] = Math.exp(l[i] - m); s += p[i]; }
-    for (let i = 0; i < l.length; i++) p[i] /= s;
-    return p;
+  logitsFromEmbed(e, head) { const h = head || { w: this.T['d2.w'], b: this.T['d2.b'] }; return dense(e, h.w, h.b, 128, this.classes.length, false); }
+  logits(img) { return this.logitsFromEmbed(this.embed(img)); }
+  probs(img, head) { return softmax(this.logitsFromEmbed(this.embed(img), head)); }
+  probsFromEmbed(e, head) { return softmax(this.logitsFromEmbed(e, head)); }
+
+  // On-device personalisation: retrain only the last layer on the letters this person
+  // confirmed, pulled gently back toward the original weights so rare letters stay sane.
+  trainPersonal(embs, labels, { epochs = 200, lr = 0.2, l2 = 0.005 } = {}) {
+    const N = this.classes.length, w0 = this.T['d2.w'], b0 = this.T['d2.b'];
+    const w = Float32Array.from(w0), b = Float32Array.from(b0);
+    const idx = labels.map(c => this.classes.indexOf(c));
+    const keep = idx.map((k, i) => k >= 0 ? i : -1).filter(i => i >= 0);
+    if (!keep.length) return null;
+    const gw = new Float32Array(w.length), gb = new Float32Array(N);
+    for (let ep = 0; ep < epochs; ep++) {
+      gw.fill(0); gb.fill(0);
+      for (const i of keep) {
+        const e = embs[i], p = softmax(dense(e, w, b, 128, N, false)); p[idx[i]] -= 1;
+        for (let k = 0; k < 128; k++) { const v = e[k]; if (v === 0) continue; const r = k * N; for (let o = 0; o < N; o++) gw[r + o] += v * p[o]; }
+        for (let o = 0; o < N; o++) gb[o] += p[o];
+      }
+      const s = lr / keep.length;
+      for (let j = 0; j < w.length; j++) w[j] -= s * gw[j] + lr * l2 * (w[j] - w0[j]);
+      for (let o = 0; o < N; o++) b[o] -= s * gb[o] + lr * l2 * (b[o] - b0[o]);
+    }
+    return { w, b };
   }
 }
+
+export function softmax(l) {
+  let m = -Infinity; for (const v of l) m = Math.max(m, v);
+  let s = 0; const p = new Float32Array(l.length);
+  for (let i = 0; i < l.length; i++) { p[i] = Math.exp(l[i] - m); s += p[i]; }
+  for (let i = 0; i < l.length; i++) p[i] /= s;
+  return p;
+}
+
+export function headToJSON(h) { return h && { w: b64(h.w), b: b64(h.b) }; }
+export function headFromJSON(o) { return o && { w: unb64(o.w), b: unb64(o.b) }; }
+function b64(f) { const u = new Uint8Array(f.buffer.slice(0)); let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); }
+function unb64(t) { const s = atob(t), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new Float32Array(u.buffer); }

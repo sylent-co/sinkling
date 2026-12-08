@@ -50,9 +50,11 @@ export function splitPoint(an, b) {
 // labels[i] = {label, kind, with?}; single characters become glyphs, touching pairs are split
 export function buildPack(an, labels) {
   const glyphs = [];
-  const add = (c, ids, bx, line, clip) => { const g = cutGlyph(an, ids, bx, line, clip); if (g) { g.c = c; glyphs.push(g); } };
+  let src = -1;
+  const add = (c, ids, bx, line, clip) => { const g = cutGlyph(an, ids, bx, line, clip); if (g) { g.c = c; g.src = src; glyphs.push(g); } };
   an.blobs.forEach((b, i) => {
     const L = labels[i]; if (!L || !L.label || L.kind === 'joined' || L.kind === 'skip' || L.drop) return;
+    src = i;
     let ids = b.ids, bx = { x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1 };
     if (L.label.length === 2) {
       const cut = splitPoint(an, b);
@@ -74,10 +76,12 @@ export function packToJSON(pack) {
   const at = document.createElement('canvas'); at.width = Wd; at.height = Math.max(1, y + rowh);
   const c = at.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, at.width, at.height);
   for (const g of pack.glyphs) c.drawImage(g.cv, g.ax, g.ay);
-  return JSON.stringify({ sinkling: 1, xh: pack.xh, glyphs: pack.glyphs.map(g => ({ c: g.c, x: g.ax, y: g.ay, w: g.w, h: g.h, b: +g.b.toFixed(2), l: g.l, r: g.r, t: g.t, bt: g.bt })), atlas: at.toDataURL('image/png') });
+  return { sinkling: 2, xh: pack.xh, glyphs: pack.glyphs.map(g => ({ c: g.c, x: g.ax, y: g.ay, w: g.w, h: g.h, b: +g.b.toFixed(2), l: g.l, r: g.r, t: g.t, bt: g.bt })), atlas: at.toDataURL('image/png') };
 }
-export async function packFromJSON(text) {
-  const o = JSON.parse(text); if (!o.sinkling || !o.atlas) throw new Error('Not a Sinkling handwriting file');
+export async function packFromJSON(o) {
+  if (typeof o === 'string') o = JSON.parse(o);
+  if (o.letters) o = o.letters;
+  if (!o.sinkling || !o.atlas) throw new Error('Not a Sinkling handwriting file');
   const bmp = await createImageBitmap(await (await fetch(o.atlas)).blob());
   const glyphs = o.glyphs.map(g => { const cv = document.createElement('canvas'); cv.width = g.w; cv.height = g.h; cv.getContext('2d').drawImage(bmp, g.x, g.y, g.w, g.h, 0, 0, g.w, g.h); return { ...g, cv }; });
   return { version: 1, xh: o.xh, glyphs };

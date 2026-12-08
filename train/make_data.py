@@ -66,6 +66,14 @@ def augment(dark, base, rng):
         dy = cv2.GaussianBlur(rng.normal(0, 1, (160, 160)).astype(np.float32), (0, 0), 6) * 25
         gx, gy = np.meshgrid(np.arange(160, dtype=np.float32), np.arange(160, dtype=np.float32))
         d = cv2.remap(d, gx + dx, gy + dy, cv2.INTER_LINEAR)
+    if rng.random() < 0.55:  # re-draw as a pen would: one centre line, uniform stroke width
+        sk = cv2.ximgproc.thinning((d > 0.4).astype(np.uint8) * 255).astype(np.float32) / 255
+        k = int(rng.choice([2, 3, 3, 4, 5]))
+        d = cv2.dilate(sk, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+        if rng.random() < 0.5:  # uneven pressure along the stroke
+            field = cv2.GaussianBlur(rng.random((160, 160)).astype(np.float32), (0, 0), 8)
+            d = d * np.clip(0.55 + (field - field.mean()) * 6, 0.35, 1)
+        return cv2.GaussianBlur(d, (0, 0), rng.uniform(0.5, 1.0))
     r = rng.random()
     if r < 0.3:
         d = cv2.dilate(d, np.ones((2, 2), np.uint8) if rng.random() < .6 else np.ones((3, 3), np.uint8))

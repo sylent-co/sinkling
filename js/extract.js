@@ -75,8 +75,9 @@ export function inkMaps(work) {
     for (let c = 0; c < 3; c++) ratio[i * 3 + c] = Math.min(1, ratio[i * 3 + c] / p);
     d[i] = Math.max(0, 1 - lum[i] / p);
   }
-  removeRuledLines(d, ratio, W, H);
-  return { ratio, d };
+  const d0 = Float32Array.from(d);
+  const band = removeRuledLines(d, ratio, W, H);
+  return { ratio, d, d0, band };
 }
 // Printed ruled lines: long, faint, nearly horizontal. Wipe their faint pixels (ink is darker and stays),
 // so lines never join letters together or ride along inside a cut-out letter.
@@ -92,6 +93,7 @@ function removeRuledLines(d, ratio, W, H) {
     }
   }
   for (let i = 0; i < W * H; i++) if (band[i] && d[i] < 0.5) { d[i] = 0; ratio[i * 3] = ratio[i * 3 + 1] = ratio[i * 3 + 2] = 1; }
+  return band;
 }
 export const darkOf = v => Math.min(1, Math.max(0, (v - 0.15) / 0.55));
 
@@ -118,7 +120,7 @@ const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? 
 const pct = (a, q) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(q * s.length))] : 0; };
 
 export function analyze(work) {
-  const { W, H } = work, { ratio, d } = inkMaps(work);
+  const { W, H } = work, { ratio, d, d0, band } = inkMaps(work);
   const { lab, comps } = components(d, W, H);
   let cs = comps.slice(1).filter(c => c.n >= 5);
   for (const c of cs) if (c.x1 - c.x0 > 0.3 * W || c.y1 - c.y0 > 0.3 * H || c.x0 === 0 || c.y0 === 0 || c.x1 === W || c.y1 === H) c.ok = false;
@@ -220,7 +222,29 @@ export function analyze(work) {
   const kept2 = order.filter(b => !(b.n < 0.04 * aMed && (b.y1 - b.y0) < 0.15 * xh));
   kept2.forEach((b, i) => { b.index = i; b.norm = normalizeBlob(b, lab, d, W, H, xh); });
   const medW = median(kept2.filter(b => b.y1 - b.y0 > 0.4 * hMed).map(b => b.x1 - b.x0)) || xh;
-  return { W, H, blobs: kept2, lines, xh, hMed, medW, lab, ratio, d, skew };
+  // words: a gap clearly wider than the usual space between letters starts a new word
+  const gaps = []; for (const l of lines) for (let i = 1; i < l.blobs.length; i++) gaps.push(l.blobs[i].x0 - l.blobs[i - 1].x1);
+  // split letter gaps from word gaps with Otsu's method on gap size (in x-heights)
+  const gv = gaps.map(g => g / xh).filter(g => g > -0.5 && g < 4);
+  let wg = 0.6 * xh;
+  if (gv.length > 8) {
+    let best = -1;
+    for (let t = 0.35; t <= 1.4; t += 0.025) {
+      const a = gv.filter(g => g < t), b = gv.filter(g => g >= t); if (a.length < 3 || b.length < 2) continue;
+      const ma = a.reduce((s, v) => s + v, 0) / a.length, mb = b.reduce((s, v) => s + v, 0) / b.length, sc = a.length * b.length * (mb - ma) ** 2;
+      if (sc > best) { best = sc; wg = t * xh; }
+    }
+  }
+  const words = [];
+  lines.forEach((l, li) => {
+    let cur = null;
+    l.blobs.filter(b => b.index !== undefined).forEach(b => {
+      if (!cur || b.x0 - cur.x1 > wg) { cur = { line: li, blobs: [], x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1 }; words.push(cur); }
+      cur.blobs.push(b.index); cur.x1 = Math.max(cur.x1, b.x1); cur.y0 = Math.min(cur.y0, b.y0); cur.y1 = Math.max(cur.y1, b.y1);
+      b.word = words.length - 1;
+    });
+  });
+  return { W, H, blobs: kept2, lines, words, xh, hMed, medW, lab, ratio, d, d0, band, skew };
 }
 
 // ---------- the model's input ----------
