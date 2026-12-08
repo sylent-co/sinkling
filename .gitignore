@@ -1,0 +1,5 @@
+.local/
+__pycache__/
+*.npz
+model/params_f32.npz
+node_modules/

@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sinkling</title>
+<meta name="claude:search" content="Sinkling turns one photo of your handwriting into a tool that writes any text in that handwriting. A small neural network running in the browser reads each letter from the photo, you check the letters, then type anything and download a realistic handwritten page. Three steps on a paper-and-ink themed page: teach, check, write.">
+<meta name="description" content="Turn one photo of your handwriting into pages written in your hand. Open source, runs entirely in your browser.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="mark" aria-hidden="true"></span>Sinkling</div>
+  <nav class="steps" aria-label="Steps">
+    <button data-step="1" aria-current="step">1 · Teach</button>
+    <button data-step="2" disabled>2 · Check</button>
+    <button data-step="3" disabled>3 · Write</button>
+  </nav>
+</header>
+
+<main>
+<section id="s1" class="step">
+  <div class="intro">
+    <h1>Your handwriting, from one photo.</h1>
+    <p>Write the card below on paper, photograph it, and a small neural network reads every letter right here in your browser. Nothing is uploaded.</p>
+  </div>
+  <div class="cols">
+    <div class="card">
+      <h2>1. Write this out by hand</h2>
+      <pre id="sample" class="sample"></pre>
+      <div class="row"><button class="btn" id="copySample">Copy text</button></div>
+      <ul class="tips">
+        <li>Dark pen, normal size. Print the letters rather than joining them up.</li>
+        <li>Leave a little space between letters and a bigger one between words.</li>
+        <li>Lined or plain paper both work. Shoot from straight above in good light.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>2. Add the photo</h2>
+      <label class="drop" id="drop" tabindex="0">
+        <input type="file" id="photo" accept="image/*" hidden>
+        <span class="big">Drop a photo here</span><span>or click to choose one</span>
+      </label>
+      <label for="mode">What's on the paper?</label>
+      <select id="mode">
+        <option value="card">The card above (most accurate)</option>
+        <option value="custom">Something else, I'll type it</option>
+        <option value="guess">Anything, let the model guess</option>
+      </select>
+      <textarea id="custom" hidden placeholder="Type exactly what you wrote, in the same order"></textarea>
+      <p class="hint">Already have a handwriting file? <label class="link"><input type="file" id="loadPack" accept=".json,application/json" hidden>Load it</label></p>
+      <p class="status" id="status1" aria-live="polite">Loading the letter model…</p>
+    </div>
+  </div>
+  <div class="reading" id="reading" hidden>
+    <canvas id="overlay" aria-label="Your photo with every letter the model found"></canvas>
+  </div>
+</section>
+
+<section id="s2" class="step" hidden>
+  <div class="intro">
+    <h1>Check the letters</h1>
+    <p id="summary"></p>
+  </div>
+  <div class="legend"><span class="ok">matched</span><span class="warn">please check</span><span class="off">left out</span></div>
+  <div class="grid" id="grid"></div>
+  <details class="unused"><summary id="unusedSum">Not used</summary><div class="grid" id="grid2"></div></details>
+  <div class="row sticky"><button class="btn main" id="useLetters">Use these letters</button><button class="btn" id="back1">Try another photo</button></div>
+</section>
+
+<section id="s3" class="step" hidden>
+  <div class="cols write">
+    <div class="card">
+      <label for="txt">What to write</label>
+      <textarea id="txt" class="tall">Hi there,
+
+this page was written by Sinkling, using letters from one photo of my handwriting.
+
+See you soon</textarea>
+      <p class="hint">Sample text. Replace it with your own. Enter starts a new line, two leave one blank.</p>
+      <div class="two">
+        <div><label for="paper">Paper</label><select id="paper"><option value="ruled">Notebook</option><option value="plain">Plain</option><option value="photo">My own paper (photo)…</option></select><input type="file" id="paperFile" accept="image/*" hidden></div>
+        <div><label for="start">Start on line</label><select id="start"></select></div>
+      </div>
+      <label for="loose">Neat ↔ loose</label><input id="loose" type="range" min="0.3" max="2" step="0.1" value="1">
+      <div class="row">
+        <button class="btn main" id="dl">Download page (.jpg)</button>
+        <button class="btn" id="repick">Re-pick letters</button>
+        <button class="btn" id="savePack">Save handwriting file</button>
+      </div>
+      <div class="notes" id="notes" aria-live="polite"></div>
+      <div class="chips" id="chips"></div>
+    </div>
+    <div class="page">
+      <canvas id="cv" aria-label="Your handwritten page"></canvas>
+      <div class="pager" id="pager" hidden><button id="prev" aria-label="Previous page">‹</button><span id="pgl"></span><button id="next" aria-label="Next page">›</button></div>
+    </div>
+  </div>
+</section>
+</main>
+<footer>Open source · MIT · <a href="https://github.com/sylent-co/sinkling">github.com/sylent-co/sinkling</a></footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
