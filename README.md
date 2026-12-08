@@ -2,6 +2,8 @@
 
 **Your handwriting, from one photo.** Take a picture of something you wrote. Sinkling learns your letters, then writes anything you type in your hand: on your own paper, in your own ink. It can also edit the photo itself: click a word, type a new one, and it's rewritten in place.
 
+**Try it: [sinkling.vercel.app](https://sinkling.vercel.app)**
+
 Everything runs on your device: a small neural network in plain JavaScript. No server, no account, no AI API. Your handwriting never leaves your device.
 
 ## What it does
