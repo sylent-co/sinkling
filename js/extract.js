@@ -171,6 +171,21 @@ export function analyze(work) {
     return { ids: g.map(c => c.id), x0, x1, y0, y1, n, cx: (x0 + x1) / 2, cy };
   });
 
+  // ---- an i or j whose dot floated off: give thin strokes the nearest lone dot above them ----
+  const loneDot = b => b.ids.length === 1 && b.n < 0.3 * aMed && (b.y1 - b.y0) < 0.5 * hMed && (b.x1 - b.x0) < 0.6 * hMed;
+  const hasTop = b => b.ids.length > 1;
+  for (const s of blobs.filter(b => (b.x1 - b.x0) < 0.45 * (b.y1 - b.y0) && !hasTop(b) && (b.y1 - b.y0) > 0.5 * hMed)) {
+    let best = null, bd = 1e9;
+    for (const d of blobs) {
+      if (d === s || d.gone || !loneDot(d) || d.y1 > s.y0 + 2) continue;
+      const gap = s.y0 - d.y1, dx = Math.abs((d.x0 + d.x1) / 2 - (s.x0 + s.x1) / 2);
+      if (gap > 1.0 * hMed || dx > 0.6 * hMed) continue;
+      const score = gap + 1.5 * dx; if (score < bd) { bd = score; best = d; }
+    }
+    if (best) { best.gone = true; s.ids = s.ids.concat(best.ids); s.cy = (s.cy * s.n + best.cy * best.n) / (s.n + best.n); s.n += best.n; s.x0 = Math.min(s.x0, best.x0); s.x1 = Math.max(s.x1, best.x1); s.y0 = Math.min(s.y0, best.y0); s.cx = (s.x0 + s.x1) / 2; }
+  }
+  blobs = blobs.filter(b => !b.gone);
+
   // ---- skew from neighbours ----
   const slopes = [];
   const byX = [...blobs].sort((a, b) => a.cx - b.cx);

@@ -75,6 +75,8 @@ async function readPhoto(file) {
     $('barFill').style.width = '100%';
     const custom = $('custom').hidden ? '' : $('custom').value.trim();
     S.labels = custom ? align(custom) : (tryCard() || readFree());
+    status('Double-checking…'); await tick();
+    selfCheck();
     drawOverlay(n, true);
     status('');
     S.filter = S.labels.some(isWarn) ? 'check' : 'all';
@@ -121,8 +123,27 @@ function readFree() {
   S.probs = probs;
   return out.map((L, i) => { const k = cls.indexOf(L.label), p = k >= 0 ? probs[i][k] : 0; return { ...L, conf: L.sure ? Math.max(p, 0.6) : p, p }; });
 }
-const isWarn = L => !L.fixed && !L.drop && (L.kind === 'guess' ? L.conf < 0.5 : (L.kind === 'match' && L.p < 0.02 && !L.style));
+const isWarn = L => !L.fixed && !L.drop && (L.doubt || (L.kind === 'guess' ? L.conf < 0.5 : (L.kind === 'match' && L.p < 0.02 && !L.style)));
 const unusedKind = L => L.kind === 'skip' || L.kind === 'joined';
+
+// Cross-check every label against the rest of this person's handwriting: learn from 4/5 of the
+// letters, look at the other 1/5, five times. A copy that its own neighbours say is a different
+// letter is flagged for a look (and kept out of the writing unless confirmed).
+function selfCheck() {
+  const cls = S.model.classes, items = [];
+  S.labels.forEach((L, i) => { delete L.doubt; if (!unusedKind(L) && L.label && L.label.length === 1 && cls.includes(L.label)) items.push(i); });
+  const count = {}; items.forEach(i => { count[S.labels[i].label] = (count[S.labels[i].label] || 0) + 1; });
+  if (items.length < 30) return;
+  for (let f = 0; f < 5; f++) {
+    const tr = items.filter((_, k) => k % 5 !== f), te = items.filter((_, k) => k % 5 === f);
+    const h = S.model.trainPersonal(tr.map(i => S.embs[i]), tr.map(i => S.labels[i].label), { epochs: 80, lr: 0.2, l2: 0.005 });
+    for (const i of te) {
+      const L = S.labels[i], p = S.model.probsFromEmbed(S.embs[i], h), k = cls.indexOf(L.label);
+      let best = 0; for (let q = 1; q < p.length; q++) if (p[q] > p[best]) best = q;
+      if (count[L.label] >= 3 && p[k] < 0.08 && p[best] > 0.6 && cls[best].toLowerCase() !== L.label.toLowerCase()) { L.doubt = true; L.alt = cls[best]; }
+    }
+  }
+}
 
 function drawOverlay(upto = 0, done = false) {
   const c = $('overlay'), an = S.an; c.width = an.W; c.height = an.H;
@@ -152,16 +173,26 @@ function counts() {
 function buildGrid() {
   const grid = $('grid'); grid.replaceChildren();
   $('fCheck').setAttribute('aria-pressed', String(S.filter === 'check')); $('fAll').setAttribute('aria-pressed', String(S.filter === 'all'));
-  const show = S.labels.map((L, i) => i).filter(i => !unusedKind(S.labels[i]) && (S.filter === 'all' || isWarn(S.labels[i])));
+  let show = S.labels.map((L, i) => i).filter(i => !unusedKind(S.labels[i]) && (S.filter === 'all' || isWarn(S.labels[i])));
   if (!show.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'All good ✓'; grid.append(e); }
+  grid.classList.toggle('byletter', S.filter === 'all');
+  if (S.filter === 'all') { // one row per letter, odd ones first, so a stranger in the row stands out
+    const order = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    const key = c => { const k = order.indexOf(c); return k < 0 ? 999 : k; };
+    show.sort((a, b) => key(S.labels[a].label) - key(S.labels[b].label) || (isWarn(S.labels[b]) - isWarn(S.labels[a])));
+  }
+  let lastLab = null;
   for (const i of show) {
+    if (S.filter === 'all' && S.labels[i].label !== lastLab) { lastLab = S.labels[i].label; const h = document.createElement('div'); h.className = 'rowlab'; h.textContent = lastLab || '?'; grid.append(h); }
     const L = S.labels[i], b = S.an.blobs[i], t = document.createElement('div');
     t.className = 'tile' + (L.drop ? ' off' : isWarn(L) ? ' warn' : '');
     const inp = document.createElement('input'); inp.value = L.label || ''; inp.maxLength = 2; inp.setAttribute('aria-label', 'Letter');
+    if (L.doubt && !L.fixed) inp.title = `Looks more like “${L.alt}”`;
+    const sug = L.doubt && !L.fixed && L.alt ? Object.assign(document.createElement('button'), { className: 'sug', textContent: '→ ' + L.alt, title: 'Use “' + L.alt + '”', onclick: () => relabel(i, L.alt) }) : null;
     inp.onchange = () => relabel(i, inp.value.trim());
     const x = document.createElement('button'); x.className = 'x'; x.textContent = L.drop ? '↺' : '✕'; x.title = L.drop ? 'Use it' : 'Don’t use this one';
     x.onclick = () => { L.drop = !L.drop; buildGrid(); counts(); };
-    t.append(x, tileCanvas(L.kind === 'join' ? merged(b, S.an.blobs[L.with]) : b), inp);
+    t.append(x, tileCanvas(L.kind === 'join' ? merged(b, S.an.blobs[L.with]) : b), inp); if (sug) t.append(sug);
     grid.append(t);
   }
   counts();
@@ -181,7 +212,9 @@ $('useLetters').onclick = async () => {
   const btn = $('useLetters'); btn.disabled = true; btn.textContent = 'Learning your handwriting…'; await tick();
   try {
     learn(); await tick();
-    S.pack = buildPack(S.an, S.labels); await tick();
+    const good = {}; S.labels.forEach(L => { if (!L.drop && !L.doubt && !unusedKind(L) && L.label) good[L.label] = (good[L.label] || 0) + 1; });
+    const use = S.labels.map(L => (L.doubt && !L.fixed && good[L.label] >= 2) ? { ...L, drop: true } : L);
+    S.pack = buildPack(S.an, use); await tick();
     btn.textContent = 'Making your paper…'; await tick();
     S.clean = eraseWriting(S.an, S.work);
     S.edits = new Map(); S.editor = null;

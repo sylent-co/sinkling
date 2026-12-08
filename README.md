@@ -7,7 +7,7 @@ Everything runs on your device: a small neural network in plain JavaScript. No s
 ## What it does
 
 - **Teach:** photograph the sample card, or any page you've written.
-- **Check:** see every letter it found. Fix one and every letter like it is fixed too.
+- **Check:** see every letter it found, or view all your copies of each letter in a row. Sinkling double-checks each label against the rest of your handwriting and flags the odd ones out with a one-tap suggestion. Fix one and every letter like it is fixed too.
 - **Write:** type anything and download a page that looks handwritten.
   - **Ink:** your own pen colour, black, blue, red, green, or any colour you add. Your choices are remembered.
   - **Paper:** *your own page* (Sinkling erases your writing from the photo and rebuilds the ruled lines), lined, plain, grid, legal, or a photo of any blank paper. Your papers are remembered.
@@ -19,6 +19,7 @@ Everything runs on your device: a small neural network in plain JavaScript. No s
 |---|---|
 | **Learns your handwriting on the device** | After you check the letters, the network's last layer is retrained in your browser on your own letters (about a second). On a real note, learning from the first half lifted the second half from **77% to 93%** for the network alone, and **95%** (99% ignoring case) with the dictionary. An unusual "r" went from **0/10 to 9/10**. |
 | **Teaches itself while reading** | If you don't say what you wrote, Sinkling reads whole words with a 30k-word dictionary, learns from the words it's sure of, and reads again. Reading a note it had never seen, with no text and no help: **93%** of letters right (96% ignoring case), up from 81% for the network alone. |
+| **Double-checks itself** | Every label is cross-checked by a model trained on the rest of your letters (5 folds, on the device). Doubtful copies are flagged with a suggested letter and kept out of your writing unless you confirm them. Reading a note with no text given, one tap per suggestion brings it from 93% to 94% (98% ignoring case). |
 | **Rebuilds your paper** | Ink is removed and the paper filled in from its surroundings. Ruled lines are found, straightened against their neighbours, and redrawn through the gaps from the line's own visible pixels. |
 | **Real ink, not a font** | Letters are cut from your photo as ink-only multiply maps, so pen texture and pressure survive. Each repeated letter rotates through all your copies, with small changes in tilt, size, baseline and pressure. |
 

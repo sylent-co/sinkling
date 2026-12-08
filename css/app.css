@@ -61,6 +61,8 @@ textarea{width:100%;font-size:16px;padding:12px;border:1px solid var(--line);bor
 .tile input{width:40px;text-align:center;font-size:18px;font-weight:700;padding:2px;border:1px solid var(--line);border-radius:6px;background:var(--field)}
 .tile .x{position:absolute;top:2px;right:2px;width:24px;height:24px;border:0;border-radius:50%;background:none;color:var(--soft);cursor:pointer;font-size:14px}
 .tile .x:hover{background:var(--line)}
+.sug{border:0;border-radius:999px;background:var(--warn);color:light-dark(#fff,#1a1208);font-weight:800;font-size:13px;padding:3px 10px;cursor:pointer;min-height:28px}
+.rowlab{grid-column:1/-1;font:800 22px/1 Manrope,sans-serif;margin:10px 0 0;padding-top:8px;border-top:1px solid var(--line)}
 .empty{grid-column:1/-1;text-align:center;color:var(--ok);font-weight:700;padding:30px}
 .bottom{position:sticky;bottom:0;padding:14px 0;background:linear-gradient(transparent,var(--bg) 30%);display:flex;justify-content:flex-end}
 .btn{min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-weight:700}

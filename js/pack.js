@@ -3,8 +3,16 @@
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-function cutGlyph(an, ids, bx, line, clip) {
+const DOTTED = new Set([...'ij!?:;%"']);
+function cutGlyph(an, ids, bx, line, clip, label) {
   const { W, H, lab, ratio } = an, pad = 4;
+  // drop stray marks (a neighbour's i-dot, a speck) unless this letter is meant to have separate parts
+  if (ids.length > 1) {
+    const cnt = new Map(ids.map(i => [i, 0]));
+    for (let y = Math.max(0, bx.y0 - pad); y < Math.min(H, bx.y1 + pad); y++) for (let x = Math.max(0, bx.x0 - pad); x < Math.min(W, bx.x1 + pad); x++) { const L = lab[y * W + x]; if (cnt.has(L)) cnt.set(L, cnt.get(L) + 1); }
+    const big = Math.max(...cnt.values());
+    if (!DOTTED.has(label)) ids = ids.filter(i => cnt.get(i) >= 0.12 * big);
+  }
   const x0 = Math.max(0, bx.x0 - pad), y0 = Math.max(0, bx.y0 - pad), x1 = Math.min(W, bx.x1 + pad), y1 = Math.min(H, bx.y1 + pad);
   const w = x1 - x0, h = y1 - y0, set = new Set(ids), own = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (set.has(lab[(y + y0) * W + x + x0]) && (!clip || (x + x0 >= clip[0] && x + x0 < clip[1]))) own[y * w + x] = 1;
@@ -50,8 +58,14 @@ export function splitPoint(an, b) {
 // labels[i] = {label, kind, with?}; single characters become glyphs, touching pairs are split
 export function buildPack(an, labels) {
   const glyphs = [];
+  // only leave out dotless i/j copies if this person usually dots them
+  const dotted = { i: 0, j: 0 };
+  an.blobs.forEach((b, i) => { const L = labels[i]; if (L && (L.label === 'i' || L.label === 'j') && b.ids.length > 1) dotted[L.label]++; });
   let src = -1;
-  const add = (c, ids, bx, line, clip) => { const g = cutGlyph(an, ids, bx, line, clip); if (g) { g.c = c; g.src = src; glyphs.push(g); } };
+  const add = (c, ids, bx, line, clip) => {
+    if ((c === 'i' || c === 'j') && ids.length < 2 && dotted[c] >= 2) return; // an i without its dot would look wrong
+    const g = cutGlyph(an, ids, bx, line, clip, c); if (g) { g.c = c; g.src = src; glyphs.push(g); }
+  };
   an.blobs.forEach((b, i) => {
     const L = labels[i]; if (!L || !L.label || L.kind === 'joined' || L.kind === 'skip' || L.drop) return;
     src = i;
