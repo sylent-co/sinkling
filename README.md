@@ -49,7 +49,7 @@ js/align.js                 matching guesses to the expected text
 js/pack.js                  cutting letters into a handwriting file
 js/paper.js                 drawn paper, or ruled-line detection on a photo of your own blank page
 js/write.js                 layout and ink rendering
-model/                      trained weights (float16) and metadata
+model/                      trained weights (float16, base64 JSON) and metadata
 train/                      data generation, training and export (Python)
 ```
 

@@ -13,7 +13,10 @@ function f16(h) {
 
 export async function loadModel(base = 'model/') {
   const meta = await (await fetch(base + 'model.json')).json();
-  const raw = new Uint16Array(await (await fetch(base + 'weights.bin')).arrayBuffer());
+  // weights: float16, base64 inside JSON so any static host can serve them
+  const b64 = (await (await fetch(base + 'weights.json')).json()).base64, bin = atob(b64);
+  const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const raw = new Uint16Array(bytes.buffer);
   const T = {};
   for (const t of meta.tensors) {
     const n = t.shape.reduce((a, b) => a * b, 1);

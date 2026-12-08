@@ -1,7 +1,7 @@
 """Train Sinkling's glyph classifier (a small CNN) with JAX on CPU.
 
 usage: python train.py data_train.npz [data_test_real.npz] out_dir
-Writes out_dir/weights.bin (float16, layer order below) and out_dir/model.json.
+Writes out_dir/weights.json (float16, base64, layer order below) and out_dir/model.json.
 """
 import sys, json, time
 import numpy as np, jax, jax.numpy as jnp, optax
@@ -126,7 +126,8 @@ if __name__ == "__main__":
             parts.append(a.astype(np.float16).tobytes())
             meta.append({"name": f"{name}.{t}", "shape": list(a.shape), "offset": off})
             off += a.size
-    open(f"{out}/weights.bin", "wb").write(b"".join(parts))
+    import base64
+    json.dump({"dtype": "float16", "base64": base64.b64encode(b"".join(parts)).decode()}, open(f"{out}/weights.json", "w"))
     json.dump({"classes": CLASSES, "input": [H, W], "layers": [{"name": n, "kind": k, "shape": list(s)} for n, k, s in LAYERS],
                "tensors": meta, "dtype": "float16"}, open(f"{out}/model.json", "w"))
     np.savez(f"{out}/params_f32.npz", **{f"{n}.{t}": np.asarray(p[n][t]) for n, _, _ in LAYERS for t in ("w", "b")})
